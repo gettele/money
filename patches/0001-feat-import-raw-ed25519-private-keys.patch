@@ -9,9 +9,9 @@ Subject: [PATCH] feat: import raw ed25519 private keys
  src/wallet/crypto.rs            |  21 +-
  src/wallet/encrypted_comment.rs |  10 +-
  src/wallet/key_rotation.rs      |  22 +-
- src/wallet/mod.rs               |   8 +
+ src/wallet/mod.rs               |   9 +
  src/wallet/private_key.rs       | 760 ++++++++++++++++++++++++++++++++
- 7 files changed, 1517 insertions(+), 34 deletions(-)
+ 7 files changed, 1518 insertions(+), 34 deletions(-)
  create mode 100644 src/wallet/private_key.rs
 
 diff --git a/src/engine/encrypted_comment.rs b/src/engine/encrypted_comment.rs
@@ -1016,10 +1016,10 @@ index cbc3e6a64e2964346ca9bdf8cb65a40e58ba6f8e..8cf5d25e632e610a2719f73481ae3a2a
              &new_half,
              &new_key,
 diff --git a/src/wallet/mod.rs b/src/wallet/mod.rs
-index 8843ccba2c5f96f974f91eb0cca81e766c4d2e42..614f52af084171e4ccc0bdb142346c062d676ec2 100644
+index 8843ccba2c5f96f974f91eb0cca81e766c4d2e42..46f75858f88ae5d9995002c6c987bef98a9fdf26 100644
 --- a/src/wallet/mod.rs
 +++ b/src/wallet/mod.rs
-@@ -10,12 +10,14 @@ pub(crate) mod key_rotation;
+@@ -10,6 +10,7 @@ pub(crate) mod key_rotation;
  pub(crate) mod mnemonic;
  mod mnemonic_scheme;
  pub(crate) mod nft_transfer;
@@ -1027,14 +1027,16 @@ index 8843ccba2c5f96f974f91eb0cca81e766c4d2e42..614f52af084171e4ccc0bdb142346c06
  pub(crate) mod recipient_public_key;
  pub(crate) mod send;
  pub(crate) mod slip_0010;
- pub(crate) mod transfer;
+@@ -39,6 +40,8 @@ use crate::{
+     TonConnectSignDataSignRequest, TonConnectSignedData,
+ };
  
- pub use mnemonic_scheme::{MnemonicScheme, detect_mnemonic_schemes, rotation_mnemonic_public_key};
 +pub use private_key::{detect_private_key, private_key_address, private_key_public_key};
++
+ const MAX_RECORD_ID_BYTES: usize = 128;
  
- use std::sync::Arc;
- 
-@@ -136,6 +138,10 @@ pub struct ImportWalletRequest {
+ /// Public, persistable wallet metadata. Recovery words never belong here.
+@@ -136,6 +139,10 @@ pub struct ImportWalletRequest {
      ///
      /// [`detect_mnemonic_schemes`] classifies the same word vector without
      /// importing it, so the application can explain a rejection.
@@ -1045,7 +1047,7 @@ index 8843ccba2c5f96f974f91eb0cca81e766c4d2e42..614f52af084171e4ccc0bdb142346c06
      pub recovery_words: Vec<String>,
  }
  
-@@ -247,6 +253,8 @@ pub enum WalletLifecycleError {
+@@ -247,6 +254,8 @@ pub enum WalletLifecycleError {
      /// [`detect_mnemonic_schemes`] reports whether the words form a TON or
      /// 24-word BIP-39 mnemonic instead, so the application can say why the
      /// phrase was rejected.
